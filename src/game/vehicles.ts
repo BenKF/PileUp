@@ -146,6 +146,57 @@ function arches(v: Voxels, axles: number[], radius: number, top: number) {
   }
 }
 
+function rickshaw(c: number) {
+  const v = new Voxels(13, 16, 25, .12)
+  const shade = tone(c, .71), sun = tone(c, 1, 24)
+  v.box(1, 3, 8, 11, 2, 16, shade).box(0, 5, 10, 13, 2, 14, c)
+    .box(1, 5, 1, 11, 2, 10, c).box(2, 7, 2, 9, 1, 9, sun)
+    .box(2, 6, 0, 9, 1, 3, chrome).box(4, 3, 2, 5, 3, 6, shade)
+    .box(3, 6, 2, 7, 2, 6, c).box(4, 8, 3, 5, 1, 4, sun)
+    .box(3, 5, 13, 7, 2, 8, 0x303050).box(3, 7, 16, 7, 1, 5, 0xf0ac58)
+    .box(2, 7, 20, 9, 3, 2, 0x773f4e).box(2, 9, 19, 9, 1, 3, 0xf1ab55)
+    .box(4, 7, 10, 5, 1, 3, 0xddaa6a).box(4, 8, 12, 5, 2, 1, ink)
+    .box(0, 13, 7, 13, 1, 18, c).box(1, 14, 8, 11, 1, 16, shade)
+    .box(2, 15, 9, 9, 1, 14, c).box(4, 15, 10, 5, 1, 12, sun)
+    .box(4, 12, 7, 5, 1, 1, 0xffdc61).box(4, 6, 24, 5, 1, 1, chrome)
+  for (const x of [1, 11]) {
+    v.box(x, 7, 7, 1, 6, 1, chrome).box(x, 7, 22, 1, 6, 1, chrome)
+      .box(x, 7, 10, 1, 1, 3, sun).box(x, 12, 8, 1, 1, 15, 0xffc45b)
+      .box(x, 6, 24, 2, 1, 1, 0xf84d38).box(x, 7, 3, 2, 1, 1, white)
+  }
+  v.box(2, 9, 7, 9, 4, 1, glass).box(3, 10, 7, 3, 1, 1, sky)
+    .box(2, 12, 7, 7, 1, 1, 0x8fbdc8).box(5, 3, 2, 3, 2, 6, 0)
+  arches(v, [18], 2, 5)
+  return v
+}
+
+function vintage(c: number) {
+  const v = new Voxels(14, 14, 33, .12)
+  const dark = tone(c, .68), shine = tone(c, .95, 25), canvas = 0x252931
+  v.box(2, 2, 2, 10, 3, 29, ink).box(1, 4, 2, 12, 3, 29, c).box(3, 7, 4, 8, 1, 25, shine)
+    .box(3, 3, 0, 8, 1, 3, chrome).box(3, 3, 30, 8, 1, 3, chrome)
+    .box(4, 4, 1, 6, 3, 2, trim).box(5, 5, 0, 4, 1, 2, chrome)
+  for (let z = 3; z < 32; z++) {
+    const rise = Math.min(7, Math.max(0, z - 5), Math.max(0, 31 - z))
+    const top = 6 + rise
+    v.box(4, 7, z, 6, top - 6, 1, c)
+    if (z >= 10 && z <= 27) {
+      v.box(3, 8, z, 8, Math.max(0, top - 7), 1, glass)
+      if (z < 13 || z > 23) v.box(5, top, z, 3, 1, 1, sky)
+      for (const x of [3, 10]) if (z === 11 || z === 18 || z === 24) v.box(x, 8, z, 1, top - 7, 1, c)
+    }
+    if (z >= 13 && z <= 24) v.box(3, top, z, 8, 1, 1, canvas).box(4, top, z, 6, 1, 1, 0x363c48)
+  }
+  for (const x of [0, 11]) {
+    for (const z of [4, 23]) v.box(x, 5, z, 3, 2, 6, dark).box(x + 1, 7, z + 1, 2, 1, 4, shine)
+    v.box(x, 6, 4, 3, 2, 2, chrome).box(x + 1, 8, 4, 1, 1, 1, white).box(x + 1, 7, 3, 1, 2, 1, white)
+      .box(x, 5, 30, 2, 2, 2, dark).box(x + 1, 6, 31, 1, 1, 1, 0xff7446)
+  }
+  v.box(5, 5, 31, 4, 1, 1, 0xebd097)
+  arches(v, [7, 26], 2, 6)
+  return v
+}
+
 function hauler(kind: Kind, c: number, armored: boolean) {
   const tanker = kind === 'tanker', bus = kind === 'bus', van = kind === 'van'
   const v = new Voxels(van ? 13 : 15, van ? 16 : 20, van ? 31 : tanker ? 58 : bus ? 49 : 47, van ? .18 : .205)
@@ -241,19 +292,20 @@ export function makeVehicle(kind: Kind, color: number): VehicleModel {
   const raced = kind === 'gt' || kind === 'rs'
   const passenger = kind === 'sedan' || kind === 'taxi' || kind === 'pickup'
   const armored = kind === ramVan.kind && color === ramVan.color
-  const shell = raced ? coupe(color, kind === 'rs') : passenger ? roadCar(kind, color) : hauler(kind, color, armored)
+  const shell = raced ? coupe(color, kind === 'rs') : passenger ? roadCar(kind, color)
+    : kind === 'tuktuk' ? rickshaw(color) : kind === 'deux' ? vintage(color) : hauler(kind, color, armored)
   shell.rebuild()
   const { unit, nx, ny, nz } = shell
   const root = new THREE.Group()
   const height = ny * unit, length = nz * unit, width = nx * unit
   const wheels: THREE.Mesh[] = []
   root.add(shell.mesh)
-  const radius = raced ? .43 : kind === 'pickup' ? .55 : passenger ? .43 : kind === 'van' ? .48 : .65
-  const tread = raced ? .34 : passenger ? .31 : .44
+  const radius = kind === 'tuktuk' ? .30 : kind === 'deux' ? .34 : raced ? .43 : kind === 'pickup' ? .55 : passenger ? .43 : kind === 'van' ? .48 : .65
+  const tread = kind === 'tuktuk' ? .23 : kind === 'deux' ? .18 : raced ? .34 : passenger ? .31 : .44
   const wheel = wheelGeometry(radius, tread)
-  const axles = raced ? [11, 39] : passenger ? [7, nz - 7] :
+  const axles = kind === 'tuktuk' ? [5, 18] : kind === 'deux' ? [7, 26] : raced ? [11, 39] : passenger ? [7, nz - 7] :
     kind === 'tanker' || kind === 'truck' ? [6, nz - 12, nz - 5] : [6, nz - (kind === 'van' ? 6 : 7)]
-  for (const z of axles) for (const side of [-1, 1]) {
+  for (const z of axles) for (const side of kind === 'tuktuk' && z === 5 ? [0] : [-1, 1]) {
     const mesh = wheels.length ? wheel.clone() : wheel
     mesh.position.set(side * (width / 2 - tread * .51), radius - height / 2, (z + .5) * unit - length / 2)
     wheels.push(mesh)

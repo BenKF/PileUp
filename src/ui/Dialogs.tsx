@@ -5,20 +5,24 @@ import {
 } from 'lucide-react'
 import { junctions } from '../game/catalog'
 import type { Hud } from '../game/controls'
+import { courses } from '../game/courses'
 import { Action, cash, Key, medalClass, medals, Medals, Modal, plural, Slant } from './parts'
 import type { SettingsState } from './storage'
 
 export function HelpDialog({ junction, close }: { junction: number; close: () => void }) {
   const event = junctions[junction]
   return <Modal title="How to play" label="Driver briefing" onClose={close}>
-    <p className="modal-intro">Launch into cross traffic. The more damage your chain reaction causes, the higher your medal.</p>
+    <p className="modal-intro"><b>{event.city} · {event.name}.</b> {event.tip}</p>
     <div className="help-steps">
-      <section><Gauge /><div><h2>Line up the hit</h2><p>Press <Key>Space</Key> to launch. Steer with <Key>A</Key> <Key>D</Key> or the arrow keys. Hold <Key>Shift</Key> for boost.</p></div></section>
-      <section><Bomb /><div><h2>Detonate the wreck</h2><p>Steer after impact to nudge your car. When the blast meter is full, press <Key>Space</Key> for one shockwave.</p></div></section>
-      <section><Zap /><div><h2>Keep the chain going</h2><p>Damage different vehicles in quick succession to raise the multiplier. Tankers and fuel pumps can trigger more blasts.</p></div></section>
+      <section><Gauge /><div><h2>Line up the hit</h2><p>Launch with <Key>Space</Key>, steer with <Key>A</Key> <Key>D</Key>, brake with <Key>S</Key> and boost with <Key>Shift</Key>. Clear a ramp’s far edge for $10,000.</p></div></section>
+      <section><Flag /><div><h2>Scout the traffic</h2><p>Press <Key>V</Key> to preview the traffic at your estimated cruise arrival. Choose a crossing or ring with <Key>←</Key> <Key>→</Key>. Use <Key>Q</Key> <Key>E</Key> to shift your starting traffic by 0.25s.</p></div></section>
+      <section><Bomb /><div><h2>Detonate the wreck</h2><p>Steer after impact to nudge your car. Press <Key>Space</Key> when the blast meter is full. Hit vehicles in quick succession to multiply damage. Tankers can set off more blasts.</p></div></section>
     </div>
-    <p className="help-touch">On touch screens, hold the steer and boost buttons. Tap Detonate when charged. <Key>R</Key> retries, <Key>Esc</Key> pauses.</p>
-    <p className="help-touch">Earn gold at any junction to unlock the Ram Van.{junction === 2 && ' Take the stunt ramp for a jump bonus, or steer left to bypass it.'}</p>
+    <div className="help-prizes">
+      <span><b className="prize-cash">$25k</b> Instant bonus</span><span><b className="prize-nitro">Nitro</b> Refill + speed kick</span>
+      <span><b className="prize-blast">Blast+</b> Ready on impact, +40% radius</span><span><b className="prize-double">×2 Damage</b> First 3s after impact</span>
+    </div>
+    <p className="help-touch">Touch: hold steer, Brake or Boost. Tap Detonate when charged. <Key>R</Key> retries, <Key>Esc</Key> pauses. Earn gold at any junction to unlock the Ram Van.</p>
     <div className="help-target"><div className="eyebrow"><Trophy /> {event.name} targets</div><Medals targets={event.targets} /></div>
     <div className="modal-actions"><Action label="Back to garage" onClick={close} data-initial-focus>Back <ChevronRight /></Action></div>
   </Modal>
@@ -73,10 +77,16 @@ export function ResultsDialog({ hud, best, fresh, unlocked, launch, replay, gara
   const event = junctions[hud.junction]
   const medal = event.targets.reduce((result, target, i) => hud.score >= target ? i : result, -1)
   const goal = medal + 1
-  return <Modal title="Run complete" label={event.name} className="result-modal">
+  const doubled = hud.collected.some(i => courses[hud.junction].pickups[i]?.kind === 'double')
+  const missed = hud.left === 0 && hud.message === 'NO IMPACT'
+  return <Modal title={missed ? 'Missed traffic' : 'Run complete'} label={`${event.city} · ${event.name}`} className="result-modal">
+    {missed && <p className="modal-intro">Brake before the ramp or shift traffic in Scout.</p>}
     <div className="result-ranking">
       <span className={`result-medal ${medalClass[medal] ?? ''}`}><Trophy /> {medal < 0 ? 'No medal' : medals[medal]}</span>
       {fresh ? <span className="gold new-best"><Flag /> New best!</span> : <span className="result-best">Best <b>{cash(best)}</b></span>}
+    </div>
+    <div className="run-tactics"><span><b>{hud.pickups}</b> {plural(hud.pickups, 'pickup')}</span><span><b>{hud.jumps}</b> {plural(hud.jumps, 'jump')}</span>
+      {hud.bigBlast && <b className="prize-blast">Blast+</b>}{doubled && <b className="prize-double">×2 Damage</b>}
     </div>
     <div className="final-score digits">{cash(hud.score)}</div>
     <div className="result-breakdown">

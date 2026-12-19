@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Boxes, letters } from './art'
 import type { Target } from './city'
+import { courses, pavements } from './courses'
 import { Voxels } from './voxels'
 
 export interface Neighborhood {
@@ -27,6 +28,7 @@ interface Block {
   shop: string
   blade?: boolean
   destructible?: boolean
+  simple?: boolean
 }
 
 const styles = [
@@ -35,6 +37,12 @@ const styles = [
   { wall: 0x55a49d, dark: 0x397370, light: 0x88c2ad, cap: 0xf6e4ba, sign: 0x237655, stripe: 0xcbe177 },
   { wall: 0x8f7c9e, dark: 0x665d7e, light: 0xb8a8c6, cap: 0xe1c5bf, sign: 0x833674, stripe: 0xf996af },
   { wall: 0xca7650, dark: 0x9a5040, light: 0xed9b6a, cap: 0xf4d8ac, sign: 0xa03022, stripe: 0xfba64a },
+  { wall: 0x526682, dark: 0x34445f, light: 0x6b83a0, cap: 0x8795ba, sign: 0x902e83, stripe: 0xe97eb7 },
+  { wall: 0x465168, dark: 0x30364d, light: 0x5e8ba3, cap: 0x7a95ae, sign: 0x126381, stripe: 0x4ce3e8 },
+  { wall: 0xf0bb7f, dark: 0xbd7e4c, light: 0xffd9a5, cap: 0xffe8b5, sign: 0xb83d47, stripe: 0xfcf2be },
+  { wall: 0x87b38d, dark: 0x568b79, light: 0xb0d0a4, cap: 0xefe0a8, sign: 0x178888, stripe: 0xf7e099 },
+  { wall: 0xe7cda7, dark: 0xab9279, light: 0xf7dfb9, cap: 0xffebce, sign: 0xaf2f31, stripe: 0xffeed0 },
+  { wall: 0xe2c4a8, dark: 0x988770, light: 0xeed6ba, cap: 0xffe5bd, sign: 0x304e65, stripe: 0xe0a45a },
 ]
 
 function storefront(s: Neighborhood, block: Block, face: (x: number, y: number, z: number) => THREE.Vector3,
@@ -83,11 +91,11 @@ function storefront(s: Neighborhood, block: Block, face: (x: number, y: number, 
       value: 0, fixed: true })
   } else {
     p(0, 1.97, -d / 2, w, 3.50, d, color.wall)
-    const count = Math.floor(w / 2.5)
+    const count = Math.max(2, Math.floor(w / 2.5))
     for (let i = 0; i < count; i++) {
-      const x = (i - (count - 1) / 2) * 2.4
-      p(x, 1.71, .018, 2.1, 2.65, .065, color.dark)
-      p(x, 1.71, .055, 1.86, 2.42, .035, glass)
+      const x = (i - (count - 1) / 2) * Math.min(2.4, w / count)
+      p(x, 1.71, .018, Math.min(2.1, w / count - .15), 2.65, .065, color.dark)
+      p(x, 1.71, .055, Math.min(1.86, w / count - .27), 2.42, .035, glass)
       p(x - .45, 2.39, .079, .87, .21, .018, 0x6f9cad)
       p(x, 1.6, .088, .07, 2.39, .045, color.dark)
     }
@@ -98,7 +106,7 @@ function storefront(s: Neighborhood, block: Block, face: (x: number, y: number, 
   const title = face(0, 4.64, .302)
   letters(s.theme === 2 ? s.glow : s.solid, block.shop, title.x, title.y, title.z,
     Math.min(.135, (w - .8) / (block.shop.length * 6)), 0xffebbc, facing)
-  if (block.shop !== 'MOTEL' && block.shop !== 'FUEL') {
+  if (!block.simple && block.shop !== 'MOTEL' && block.shop !== 'FUEL') {
     const awning = new Boxes()
     const awn = (x: number, y: number, z: number, w: number, h: number, d: number, c: number) => {
       if (!facade) { p(x, y, z, w, h, d, c); return }
@@ -157,13 +165,14 @@ function building(s: Neighborhood, b: Block) {
       p(side * (w / 2 - .36), y, .09, .53, 2.46, .18, row % 2 === 1 ? color.light : color.dark)
       p(side * (w / 2 + .02), y - 1.28, -d / 2, .16, .10, d + .05, color.light)
     }
-    const count = Math.max(3, Math.floor((w - .45) / 2.04))
+    const count = Math.max(2, Math.floor((w - .45) / (b.simple ? 2.65 : 2.04)))
     for (let i = 0; i < count; i++) {
       const a = (i - (count - 1) / 2) * (w - .9) / count
       const lit = s.theme === 2 && s.rand() > .45
       const cool = [0x35607f, 0x4c7893, 0x45748a, 0x628da2][(i + row) % 4]
       p(a, y, .022, 1.38, 1.75, .11, color.dark)
       p(a, y, .083, 1.16, 1.51, .07, lit ? 0xdd9667 : cool)
+      if (b.simple) continue
       p(a - .19, y + .39, .126, .63, .17, .025, lit ? 0xf9d395 : 0x8cb4c3)
       p(a, y - .30, .13, 1.10, .055, .037, 0x487081)
       p(a, y, .143, .058, 1.51, .045, color.dark)
@@ -177,16 +186,23 @@ function building(s: Neighborhood, b: Block) {
         p(a + .88, y - .39, .46, .07, .09, .78, 0x433c47)
       }
     }
+    if (!b.simple && s.theme === 4 && (row === 0 || row === 2)) {
+      p(0, y - .83, .47, w - .42, .19, .87, color.cap)
+      p(0, y - .15, .92, w - .44, .083, .075, 0x313541)
+      p(0, y - .57, .91, w - .48, .061, .069, 0x313541)
+      for (let a = 1; a < w * 3.7; a++) p(-w / 2 + a * .27, y - .47, .92, .038, .64, .071, 0x3a3f49)
+    }
     const sideCount = Math.floor(d / 2.47)
     for (const side of [-1, 1]) for (let k = 0; k < sideCount; k++) {
       const n = -1.5 - k * 2.35
       if (n < -d + .84) continue
+      if (b.simple && k % 2 === 1) continue
       p(side * (w / 2 + .03), y, n, .12, 1.61, 1.37, color.dark)
       p(side * (w / 2 + .107), y, n, .05, 1.35, 1.13, k % 2 === 0 ? 0x3b668b : 0x517f9e)
       p(side * (w / 2 + .154), y + .43, n + .11, .047, .20, .77, 0x79a4bc)
       p(side * (w / 2 + .11), y - .83, n, .30, .14, 1.50, color.cap)
     }
-    if (b.style === 0 || b.style === 4) for (let j = 0; j < w; j++) {
+    if (!b.simple && (b.style === 0 || b.style === 4)) for (let j = 0; j < w; j++) {
       const px = -w / 2 + .6 + j * .89, py = y + (s.rand() - .5) * 2
       if (px < w / 2 - .4) p(px, py, .014, .19 + s.rand() * .41, .11, .045, j % 2 === 0 ? color.dark : color.light)
     }
@@ -194,6 +210,28 @@ function building(s: Neighborhood, b: Block) {
   p(0, roof - .075, -d / 2, w + .54, .22, d + .54, color.light)
   p(0, roof + .145, -d / 2, w + .74, .24, d + .74, color.cap)
   p(0, roof + .28, -d / 2, w - .44, .07, d - .45, 0x6e7178)
+  if (s.theme === 4) {
+    for (let tier = 0; tier < 7; tier++) p(0, roof + .36 + tier * .36, -d / 2, w - tier * .56, .38, d - tier * .62, tier % 2 ? 0x465973 : 0x566580)
+    for (let a = -w / 2 + 1.43; a < w / 2 - 1.1; a += 2.65) {
+      p(a, roof + 1.19, -.42, 1.31, 1.55, .90, color.cap)
+      p(a, roof + 1.23, .05, .79, .91, .09, 0x415a75)
+      p(a, roof + 2.01, -.42, 1.57, .26, 1.17, 0x3b4a61)
+      p(a, roof + 2.20, -.42, 1.01, .23, .92, 0x4a5c75)
+    }
+    for (const side of [-1, 1]) {
+      p(side * w * .28, roof + 2.9, -d * .61, .81, 1.62, .86, 0xb97859)
+      p(side * w * .28, roof + 3.74, -d * .61, .96, .18, .96, color.cap)
+    }
+    if (b.blade) {
+      p(0, 5.64, .63, .084, 1.45, .087, 0x636f78)
+      for (const [i, c] of [0x305f9d, 0xfff2d6, 0xdb493d].entries()) p(.21 + i * .46, 5.88, .69 + i * .045, .47, .81 - i * .054, .12, c)
+    }
+    return
+  }
+  if (s.theme === 3) {
+    for (let tier = 0; tier < 5; tier++) p(0, roof + .42 + tier * .34, -d / 2, w + .48 - tier * .39, .36, d + .35 - tier * .92, tier % 2 ? 0x397777 : 0x559892)
+    return
+  }
   for (const side of [-1, 1]) {
     p(0, roof + .54, -d / 2 + side * (d / 2 - .20), w + .04, .55, .32, color.wall)
     p(side * (w / 2 - .15), roof + .54, -d / 2, .31, .55, d - .33, color.wall)
@@ -201,7 +239,7 @@ function building(s: Neighborhood, b: Block) {
   p(w * .25, roof + .73, -d * .61, 2.32, .84, 1.94, 0x969da4)
   p(w * .25, roof + 1.19, -d * .61, 2.45, .15, 2.05, 0xc0c2b9)
   for (let slot = 0; slot < 4; slot++) p(w * .25, roof + .52 + slot * .14, -d * .61 + .98, 1.82, .06, .052, 0x636f7a)
-  if (b.style === 0 || b.style === 2 || b.blade) {
+  if (s.theme === 0 && (b.style === 0 || b.style === 2 || b.blade)) {
     const a = -w * .21, n = -d * .36
     for (const side of [-1, 1]) for (const back of [-1, 1]) p(a + side * .69, roof + .92, n + back * .69, .13, 1.30, .13, 0x4b5561)
     p(a, roof + 2.10, n, 1.81, 1.32, 1.85, 0x9a674b)
@@ -229,41 +267,99 @@ function building(s: Neighborhood, b: Block) {
         letters(s.theme === 2 ? s.glow : s.solid, name[i], point.x, point.y, point.z, .12, lit, signFace)
       }
     }
+    if (s.theme === 2) {
+      const a = w * -.15, yy = 6.55
+      p(a, yy, .11, w * .55, 2.25, .48, color.sign)
+      const sign = front(a, yy, .38)
+      letters(s.glow, name, sign.x, sign.y, sign.z, Math.min(.20, w * .49 / (name.length * 6)), b.style === 5 ? 0xff8fe5 : 0x74f2ff, facing)
+    }
   }
 }
 
 export function blocks(s: Neighborhood) {
+  if (s.theme === 1) return
   const shopSets = [
-    ['MOTEL', 'DINER', 'MARKET', 'PIZZA', 'ARCADE', 'BAKERY'],
-    ['MOTEL', 'FUEL', 'MARKET', 'GARAGE', 'DINER', 'DEPOT'],
-    ['ARCADE', 'DINER', 'DISCO', 'PIZZA', 'MOTEL', 'RAMEN'],
+    ['THEATER', 'DINER', 'MOTEL', 'PIZZA', 'MARKET', 'BAKERY'],
+    [],
+    ['RAMEN', 'ARCADE', 'NEON', 'SUSHI', 'METRO', 'KARAOKE'],
+    ['FRUIT', 'NOODLES', 'TEA', 'MARKET', 'RICE', 'CAFE'],
+    ['CAFE', 'HOTEL', 'PALAIS', 'FLEURS', 'BISTRO', 'SALON'],
   ]
   const names = shopSets[s.theme]
-  const customs: Block[] = [
-    { x: -17.0, z: 18.3, w: 13.8, d: 11.2, floors: 3, facing: 1, style: 0, shop: names[0], blade: true, destructible: true },
-    { x: 17.5, z: 17.4, w: 12.0, d: 12.2, floors: 2, facing: 3, style: 1, shop: names[1], destructible: true },
-    { x: -18.2, z: -18.1, w: 13.6, d: 13.4, floors: 3, facing: 0, style: 2, shop: names[2], destructible: true },
-    { x: 18.5, z: -16.9, w: 14.2, d: 11.0, floors: 4, facing: 0, style: s.theme === 2 ? 3 : 4, shop: names[3], destructible: true },
-    { x: -18.4, z: 32.5, w: 13.9, d: 14, floors: 2, facing: 1, style: 1, shop: names[4] },
-    { x: 16.9, z: 32.2, w: 16.4, d: 11, floors: 3, facing: 3, style: 2, shop: names[5] },
-    { x: -33.8, z: -18.9, w: 16.1, d: 15, floors: 3, facing: 0, style: 1, shop: names[5] },
-    { x: 36.1, z: -17.3, w: 19.0, d: 11.8, floors: 3, facing: 0, style: 2, shop: names[4] },
-  ]
-  for (const [i, b] of customs.entries()) if (i !== 1 || s.theme !== 1) building(s, b)
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      const z = -34.5 - i * 15.5
-      const d = 12 + s.rand() * 4
-      building(s, { x: side * (11.4 + d / 2), z, w: 14.7, d, floors: 2 + Math.floor(s.rand() * 5),
-        facing: side === 1 ? 3 : 1, style: (i + (side + 1) * 2) % 5, shop: names[(i + 1) % names.length] })
+  const course = courses[s.theme]
+  const style = (i: number) => s.theme === 0 ? i % 5 : 5 + (s.theme - 2) * 2 + i % 2
+  const walks = pavements(s.theme)
+  for (const rect of walks) {
+    const side = rect.x0 < 0 ? -1 : 1
+    const south = Math.min(rect.z1 - 1.1, course.startZ + 3)
+    const north = Math.max(rect.z0 + 1.1, -61)
+    const plots = Math.floor((south - north + 3.2) / 14)
+    if (!plots) continue
+    const pitch = (south - north) / plots
+    const lot: Neighborhood = { ...s, solid: new Boxes() }
+    let batch = 0
+    for (let i = 0; i < plots; i++) {
+      const z = south - pitch * (i + .5)
+      const w = pitch - 1.55 - s.rand() * 1.4
+      if (s.theme === 2 && Math.abs(z) < 6.8 + w / 2) continue
+      if (s.theme === 3 && side > 0 && z + w / 2 > course.startZ - 55 && z - w / 2 < course.startZ - 19) continue
+      const d = 9.5 + s.rand() * 4.6
+      const garage = z > course.startZ - 38
+      const impact = course.bands.some(b => Math.abs(z - b.z) < b.half + 13) || (s.theme === 4 && Math.abs(z) < 45)
+      const detailed = garage || impact || i % 3 === 0
+      const floors = s.theme === 4 ? 4 : s.theme === 3 ? 1 + (i % 3 === 1 ? 1 : 0)
+        : s.theme === 2 ? 4 + (i * 3 + (side > 0 ? 1 : 0)) % 4 : 2 + Math.floor(s.rand() * 3)
+      building(lot, { x: side * (course.half + (s.theme === 4 ? 4.8 : 3.7) + d / 2), z, w, d, floors,
+        facing: side > 0 ? 3 : 1, style: style(i + (side > 0 ? 1 : 0)), shop: names[(i + (side > 0 ? 1 : 0)) % names.length],
+        blade: detailed && (garage || impact) && i % 2 === (side > 0 ? 1 : 0), destructible: impact || (garage && i < 2), simple: !detailed })
+      if (++batch === 4) {
+        s.group.add(lot.solid.mesh())
+        lot.solid = new Boxes()
+        batch = 0
+      }
     }
-    for (let i = 0; i < 3; i++) {
-      const x = side * (45 + 15.8 * i)
-      const d = 10.5 + s.rand() * 4
-      building(s, { x, z: 11.4 + d / 2, w: 14.7, d, floors: 2 + Math.floor(s.rand() * 4),
-        facing: 2, style: (i + 3) % 5, shop: names[(i + 3) % names.length] })
+    if (batch) s.group.add(lot.solid.mesh())
+  }
+  for (const b of course.bands) {
+    if (b.deck || s.theme === 4) continue
+    for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      if (b.side === (side < 0 ? 'right' : 'left')) continue
+      const x = side * (course.half + 31)
+      const d = 11
+      const z = b.z + end * (b.half + d / 2 + 3.45)
+      if (course.bands.some(deck => deck.deck !== undefined && Math.abs(z - deck.z) < deck.half + d / 2 + 1.6)) continue
+      if (!walks.some(rect => x > rect.x0 && x < rect.x1 && z - d / 2 > rect.z0 && z + d / 2 < rect.z1)) continue
+      building(s, { x, z, w: 13, d, floors: s.theme === 3 ? 2 : 3, facing: end < 0 ? 0 : 2,
+        style: style(end < 0 ? 1 : 0), shop: names[(end < 0 ? 2 : 3)], destructible: true })
     }
   }
+  if (s.theme === 4) for (const side of [-1, 1]) for (const end of [-1, 1]) {
+    building(s, { x: side * 41.2, z: end * 38.4, w: 19, d: 14.5, floors: 4, facing: end < 0 ? 0 : 2,
+      style: style(side > 0 ? 0 : 1), shop: side > 0 ? 'PALAIS' : 'CAFE', blade: true, destructible: true })
+  }
+}
+
+export function midground(s: Neighborhood) {
+  if (s.theme === 1) return
+  const walls = [[0xb47b62, 0xbc9d85, 0xc59e7a], [], [0x44516a, 0x53506d, 0x405d74],
+    [0xc4ad7c, 0x87aa91, 0xd3a683], [0xc9b396, 0xd9bda1, 0xc6b3a4]][s.theme]
+  const b = new Boxes()
+  for (const { x0, x1, z0, z1 } of pavements(s.theme)) for (const n of [58, 76, 94]) {
+    const x = (x0 < 0 ? -1 : 1) * n
+    for (let z = z0 + 8 + (n % 3) * 2; z < z1 - 7; z += 21) {
+      if (s.theme === 2 && Math.abs(z) < 14) continue
+      if (s.theme === 3 && x === -58 && Math.abs(z + 44) < 11) continue
+      const d = 9 + s.rand() * 3.5, w = 9 + s.rand() * 4, h = (s.theme === 3 ? 4.6 : 6.0) + s.rand() * 4.5
+      const c = walls[Math.floor(s.rand() * walls.length)]
+      b.box(x, h / 2 + .21, z, w, h, d, c).box(x, h + .22, z, w + .55, .32, d + .46, s.theme === 3 ? 0x558977 : 0x6c7684)
+      for (let y = 2.1; y < h - 1; y += 2.1) for (let i = -2; i <= 2; i++) {
+        b.box(x + i * w * .173, y, z + d / 2 + .04, w * .108, .91, .095, 0x69889d)
+        b.box(x - Math.sign(x) * (w / 2 + .045), y, z + i * d * .17, .09, .91, d * .103, 0x5c8090)
+      }
+      if (s.theme !== 2) b.box(x + 5, .39, z - d / 2 - 2, 3.4, .34, 1.45, 0x82a369)
+    }
+  }
+  s.group.add(b.mesh())
 }
 
 export function skyline(s: Neighborhood) {
@@ -271,11 +367,10 @@ export function skyline(s: Neighborhood) {
     ? [0x333d61, 0x505278, 0x553e68, 0x425377]
     : [0x809baa, 0x7e93a9, 0xa2adaa, 0x96a4b7, 0x98a0ad]
   const { solid: b, rand } = s
-  for (let row = 0; row < 4; row++) for (let col = -5; col <= 5; col++) {
+  for (let row = 0; row < 3; row++) for (let col = -5; col <= 5; col++) {
     const x = col * (row < 2 ? 12.7 : 19) + (rand() - .5) * 6
-    const z = -47 - row * 16.3 + (rand() - .5) * 7
-    if (Math.abs(x) < 12 && row < 3) continue
-    if (Math.abs(x) < 24 && row < 2) continue
+    const z = -73 - row * 17.8 + (rand() - .5) * 7
+    if (Math.abs(x) < 30) continue
     const w = 6 + rand() * 7, d = 6 + rand() * 6
     const height = (row < 2 ? 11 : 13) + rand() * 17 + (col % 4 === 0 ? 6 : 0)
     const c = bases[Math.floor(rand() * bases.length)]
@@ -287,11 +382,11 @@ export function skyline(s: Neighborhood) {
       b.box(x + w * .08, height + 4.25, z, .17, 2.07, .18, 0x637d92)
       b.box(x + w * .08, height + 5.33, z, .235, .26, .24, 0xec8d70)
     }
-    const levels = Math.floor(height / 2.1)
+    const levels = Math.floor(height / 3.2)
     const span = Math.floor(w / 1.59)
     const sides = Math.floor(d / 1.87)
     for (let i = 1; i < levels; i++) {
-      const yy = 1.9 + i * 2.05
+      const yy = 1.9 + i * 3.15
       for (let j = 0; j < span; j++) {
         const pick = rand()
         const c = s.theme === 2 ? (pick > .75 ? 0xffb983 : pick > .54 ? 0x7971b3 : 0x46628e) :

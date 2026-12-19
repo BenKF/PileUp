@@ -137,6 +137,11 @@ export class Sound {
     this.tone(909, 909, .11, .26, .12, 'triangle')
   }
 
+  pickup() {
+    this.tone(820, 930, .10, .13, 0, 'triangle')
+    this.tone(1230, 1360, .09, .19, .072, 'triangle')
+  }
+
   results(hit: boolean) {
     for (const [i, pitch] of (hit ? [392, 494, 587, 784] : [349, 294, 220]).entries()) {
       this.tone(pitch, pitch, .10, .28 + i * .04, i * .105, 'triangle')

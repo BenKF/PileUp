@@ -9,10 +9,11 @@ import { Action } from './ui/parts'
 import { persist, readSave, type SettingsState } from './ui/storage'
 
 type Panel = 'help' | 'settings' | 'pause' | null
-const heldControls = [Control.Left, Control.Right, Control.Boost] as const
+const heldControls = [Control.Left, Control.Right, Control.Boost, Control.Brake] as const
 const drivingKeys: Record<string, Control> = {
   KeyA: Control.Left, ArrowLeft: Control.Left, KeyD: Control.Right, ArrowRight: Control.Right,
   ShiftLeft: Control.Boost, ShiftRight: Control.Boost, KeyW: Control.Boost, ArrowUp: Control.Boost,
+  KeyS: Control.Brake, ArrowDown: Control.Brake,
 }
 const wrap = (index: number, count: number) => ((index % count) + count) % count
 const playing = (hud: Hud | undefined) => hud?.phase === 'drive' || hud?.phase === 'crash'
@@ -48,8 +49,9 @@ export default function App() {
       if (next.score > best[next.junction]) {
         const scores = [...best]
         scores[next.junction] = next.score
-        if (vehicleCount(scores) > vehicleCount(best)) setRamUnlocked(true)
-        saveValue({ ...saved.current, best: scores })
+        const vanUnlocked = saved.current.vanUnlocked || next.score >= junctions[next.junction].targets[2]
+        if (vanUnlocked && !saved.current.vanUnlocked) setRamUnlocked(true)
+        saveValue({ ...saved.current, best: scores, vanUnlocked })
         setFresh(true)
       }
     }
@@ -154,7 +156,7 @@ export default function App() {
     setFresh(false)
     setRamUnlocked(false)
     const { junction, car } = scene.stage
-    scene.select(wrap(junction + junctionStep, junctions.length), wrap(car + carStep, vehicleCount(saved.current.best)))
+    scene.select(wrap(junction + junctionStep, junctions.length), wrap(car + carStep, vehicleCount(saved.current.vanUnlocked)))
     refresh()
   }, [clearHeld, refresh, setDialog])
 
@@ -168,6 +170,8 @@ export default function App() {
   }, [clearHeld, refresh, setDialog])
 
   const scout = useCallback(() => { game.current?.scout(); refresh() }, [refresh])
+  const timing = useCallback((step: number) => { game.current?.timing(step); refresh() }, [refresh])
+  const zone = useCallback((step: number) => { game.current?.zone(step); refresh() }, [refresh])
   const help = useCallback(() => { clearHeld(); setDialog('help') }, [clearHeld, setDialog])
   const settings = useCallback(() => {
     clearHeld()
@@ -253,6 +257,8 @@ export default function App() {
       if (panelRef.current) return
       if (code === 'KeyM') mute()
       else if (code === 'KeyV' && current.phase === 'ready') scout()
+      else if (current.scouting && (code === 'KeyQ' || code === 'KeyE')) timing(code === 'KeyQ' ? -1 : 1)
+      else if (current.scouting && (code === 'ArrowLeft' || code === 'ArrowRight')) zone(code === 'ArrowLeft' ? -1 : 1)
       else if (current.replay) return
       else if (code === 'KeyR' && current.phase !== 'ready') launch()
       else if (code === 'Space') {
@@ -286,9 +292,9 @@ export default function App() {
       window.removeEventListener('blur', blur)
       document.removeEventListener('visibilitychange', visibility)
     }
-  }, [clearHeld, close, detonate, garageView, hold, launch, mute, pause, scout, skip])
+  }, [clearHeld, close, detonate, garageView, hold, launch, mute, pause, scout, skip, timing, zone])
 
-  const actions: HudActions = { launch, scout, help, settings, mute, pause, detonate, finish, skip, pick, hold }
+  const actions: HudActions = { launch, scout, timing, zone, help, settings, mute, pause, detonate, finish, skip, pick, hold }
   const { sound, shake } = save.settings
   return <main className="game">
     <canvas ref={canvas} aria-label="Pileup, a voxel crash game" />
@@ -298,7 +304,7 @@ export default function App() {
         <Action label="Reload" onClick={() => window.location.reload()}>Reload</Action></>
         : <div className="starting"><i />Starting engines</div>}
     </div>}
-    {hud?.phase === 'ready' && <Lobby hud={hud} best={save.best[hud.junction]} cars={vehicleCount(save.best)} sound={sound} actions={actions} />}
+    {hud?.phase === 'ready' && <Lobby hud={hud} best={save.best[hud.junction]} cars={vehicleCount(save.vanUnlocked)} sound={sound} actions={actions} />}
     {hud && playing(hud) && <PlayHud hud={hud} sound={sound} shake={shake} actions={actions} />}
     {hud && panel === 'help' && <HelpDialog junction={hud.junction} close={close} />}
     {panel === 'settings' && <SettingsDialog close={close} settings={save.settings} change={change} />}

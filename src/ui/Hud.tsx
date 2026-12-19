@@ -1,16 +1,20 @@
 import type { ButtonHTMLAttributes, CSSProperties } from 'react'
 import {
-  Binoculars, Bomb, CarFront, ChevronLeft, ChevronRight, CircleHelp, Flag, MapPin, Pause,
+  ArrowLeft, Binoculars, Bomb, CarFront, ChevronLeft, ChevronRight, CircleHelp, CircleStop, Crosshair, Flag, MapPin, Pause,
   RotateCcw, Settings, Timer, Trophy, Volume2, VolumeX, Zap,
 } from 'lucide-react'
 import { garage, junctions } from '../game/catalog'
 import { Control, type Hud } from '../game/controls'
+import { courses } from '../game/courses'
 import { Logo } from './Logo'
-import { Action, cash, Chevrons, Key, medalClass, medals, Medals, plural, Slant } from './parts'
+import { Action, cash, Chevrons, Key, medalClass, medals, plural, Slant } from './parts'
+import { Approach, Radar } from './Radar'
 
 export interface HudActions {
   launch: () => void
   scout: () => void
+  timing: (step: number) => void
+  zone: (step: number) => void
   help: () => void
   settings: () => void
   mute: () => void
@@ -48,37 +52,61 @@ function Blocks({ filled, count }: { filled: number; count: number }) {
 export function Lobby({ hud, best, cars, sound, actions }: { hud: Hud; best: number; cars: number; sound: boolean; actions: HudActions }) {
   const event = junctions[hud.junction]
   const car = garage[hud.car]
-  return <section className="overlay ready" aria-label="Garage">
+  const bands = courses[hud.junction].bands
+  return <section className={`overlay ready${hud.scouting ? ' scouting' : ''}`} aria-label={hud.scouting ? 'Traffic scout' : 'Garage'}>
+    {hud.scouting && hud.aim && <div className="scout-aim" aria-hidden="true" style={{
+      left: `${hud.aim.left}%`, top: `${hud.aim.top}%`, width: `${hud.aim.width}%`, height: `${hud.aim.height}%`,
+    }}><i /><i /><i /><i /></div>}
+    {hud.scouting && <Approach hud={hud} />}
     <div className="corner wordmark"><Logo /></div>
     <div className="corner utility">
       <Slant label={hud.scouting ? 'Back from scout' : 'Scout'} className={`scout ${hud.scouting ? 'selected' : ''}`}
-        aria-pressed={hud.scouting} onClick={actions.scout}><Binoculars /><b>{hud.scouting ? 'Back' : 'Scout'}</b></Slant>
+        aria-pressed={hud.scouting} onClick={actions.scout}>{hud.scouting ? <ArrowLeft /> : <Binoculars />}<b>{hud.scouting ? 'Back' : 'Scout'}</b>
+        {!hud.scouting && hud.offset > 0 && <span className="scout-offset digits">+{hud.offset.toFixed(2)}s</span>}</Slant>
       <Slant label="How to play" className="icon" onClick={actions.help}><CircleHelp /></Slant>
       <SoundButton sound={sound} mute={actions.mute} />
       <Slant label="Settings" className="icon" onClick={actions.settings}><Settings /></Slant>
     </div>
-    {hud.scouting && <div className="scout-targets"><Medals targets={event.targets} />
-      {hud.junction === 2 && <p className="scout-tip"><Zap /> Stunt ramp ahead · Bypass on the left</p>}
+    {hud.scouting && <div className="forecast" aria-label="Traffic forecast">
+      <div className="forecast-target">
+        {bands.length > 1 && <Slant label="Previous target" className="icon" onClick={() => actions.zone(-1)}><ChevronLeft /></Slant>}
+        <div><span className="eyebrow"><Crosshair /> Forecast · {hud.zone + 1}/{bands.length}</span>
+          <strong>{bands[hud.zone].name}</strong><span className="forecast-time digits">{hud.arrival.toFixed(1)}s at cruise</span></div>
+        {bands.length > 1 && <Slant label="Next target" className="icon" onClick={() => actions.zone(1)}><ChevronRight /></Slant>}
+      </div>
+      <div className="prize-guide" aria-label="Pickup guide"><span className="prize-cash">◆ $25k</span><span className="prize-nitro"><Zap /> Nitro</span>
+        <span className="prize-blast"><Bomb /> Blast+</span><span className="prize-double">×2 Damage</span></div>
     </div>}
-    <div className="console">
-      <div className="picker junction">
-        <div className="eyebrow"><MapPin /> Junction <Index item={hud.junction} count={junctions.length} /></div>
+    <div className={`console${hud.scouting ? ' forecast-console' : ''}`}>
+      <div className={`picker junction${hud.scouting ? ' tactic' : ''}`}>
+        <div className="eyebrow"><MapPin /> {event.city} · {event.country} <Index item={hud.junction} count={junctions.length} /></div>
+        {hud.scouting ? <p className="route-tip">{event.tip}</p> : <>
         <div className="picker-title"><strong>{event.name}</strong><PickerArrows name="junction" change={step => actions.pick(step, 0)} /></div>
         <div className="bestline"><Trophy /><span>Best <b>{cash(best)}</b></span><i /><span>Gold <b className="gold">{cash(event.targets[2])}</b></span></div>
+        </>}
       </div>
       <div className="launch">
         <Action label="Launch" onClick={actions.launch}><Key>Space</Key><b>Launch</b><Chevrons /></Action>
-        <div className="hints"><span><Key>A</Key><Key>D</Key> Steer</span><span><Key>Shift</Key> Boost</span></div>
-        <div className="touch-hint"><span>Hold the arrows to steer · Hold boost for nitro</span><span className="touch-short">Hold steer or boost</span></div>
+        {hud.scouting ? <><div className="hints"><span><Key>V</Key> Back to garage</span></div><div className="touch-hint">Tap Back to leave scout</div></>
+          : <><div className="hints"><span><Key>A</Key><Key>D</Key> Steer</span><span><Key>S</Key> Brake</span><span><Key>Shift</Key> Boost</span></div>
+            <div className="touch-hint"><span>Hold to steer, brake or boost</span><span className="touch-short">Steer · Brake · Boost</span></div></>}
       </div>
-      <div className="picker vehicle">
+      {hud.scouting ? <div className="picker vehicle offset">
+        <div className="eyebrow"><Timer /> Traffic offset</div>
+        <div className="offset-row">
+          <Slant label="Earlier traffic" title="Earlier traffic (Q)" className="icon" disabled={hud.offset <= 0} onClick={() => actions.timing(-1)}><ChevronLeft /></Slant>
+          <output className="digits">+{hud.offset.toFixed(2)}s</output>
+          <Slant label="Later traffic" title="Later traffic (E)" className="icon" disabled={hud.offset >= 8} onClick={() => actions.timing(1)}><ChevronRight /></Slant>
+        </div>
+        <div className="offset-copy"><span className="offset-keys"><Key>Q</Key><Key>E</Key></span> Shift traffic in 0.25s steps before launch.</div>
+      </div> : <div className="picker vehicle">
         <div className="eyebrow"><CarFront /> Vehicle <Index item={hud.car} count={cars} /></div>
         <div className="picker-title"><PickerArrows name="vehicle" change={step => actions.pick(0, step)} /><strong>{car.name}</strong></div>
         <div className="ratings">
           <span aria-label={`Speed ${car.speed} of 5`}>Speed <Blocks count={5} filled={car.speed} /></span>
           <span aria-label={`Mass ${car.mass} of 5`}>Mass <Blocks count={5} filled={car.mass} /></span>
         </div>
-      </div>
+      </div>}
     </div>
   </section>
 }
@@ -110,8 +138,9 @@ export function PlayHud({ hud, sound, shake, actions }: { hud: Hud; sound: boole
   const next = targets.findIndex(target => hud.score < target)
   const progress = Math.min(hud.score / targets[2], 1)
   const crash = hud.phase === 'crash'
+  const blastReady = hud.bigBlast && !hud.blasted
   const charge = Math.min(100, Math.floor(hud.charge * 100))
-  return <section className="overlay playing" aria-label={hud.replay ? 'Replay HUD' : 'Driving HUD'}>
+  return <section className={`overlay playing${crash ? ' crashing' : ' approaching'}`} aria-label={hud.replay ? 'Replay HUD' : 'Driving HUD'}>
     {shake && hud.flash > .005 && <div className="flash" style={{ opacity: .23 * hud.flash }} />}
     <div className="damage corner">
       <div className="eyebrow"><Trophy /> Damage</div>
@@ -122,6 +151,9 @@ export function PlayHud({ hud, sound, shake, actions }: { hud: Hud; sound: boole
           style={{ left: `${value / targets[2] * 100}%` }} />)}
       </div>
       <div className="next-goal">{next < 0 ? <b className="gold">Gold target cleared</b> : <>{medals[next]} <b>{cash(targets[next])}</b></>}</div>
+      {(blastReady || hud.doubleActive) && <div className="perk-tags">
+        {blastReady && <b className="prize-blast"><Bomb /> Blast+</b>}{hud.doubleActive && <b className="prize-double">×2 Damage</b>}
+      </div>}
     </div>
     <div className="play-status" aria-live="off">
       {hud.replay ? <div className="badge replay-badge">Replay</div> : hud.chain > 1 && <div className="badge combo">
@@ -132,8 +164,10 @@ export function PlayHud({ hud, sound, shake, actions }: { hud: Hud; sound: boole
     <div className="play-tools corner">
       {crash && <div className="badge timer"><Timer /><b className="digits">{hud.left.toFixed(1)}<small>s</small></b></div>}
       <SoundButton sound={sound} mute={actions.mute} />
+      {!crash && !hud.replay && <Slant label="Retry" className="icon retry-top" onClick={actions.launch}><RotateCcw /></Slant>}
       <Slant label="Pause" className="icon" onClick={actions.pause}><Pause /></Slant>
     </div>
+    {!crash && <Radar hud={hud} />}
     {hud.player && !hud.replay && <div className="player-marker" aria-hidden="true" style={{
       left: `${hud.player.x}%`, top: `${hud.player.y}%`,
     }}><span>You</span><svg viewBox="0 0 20 13"><path d="M2 2h16l-8 9z" fill="var(--gold)" stroke="var(--ink)" strokeWidth="2.25" strokeLinejoin="round" /></svg></div>}
@@ -156,9 +190,12 @@ export function PlayHud({ hud, sound, shake, actions }: { hud: Hud; sound: boole
             : <><Key>Space</Key><Bomb /><b>Detonate</b></>}
         </Action>}
       {!hud.replay && <div className="play-right">
-        {!crash && <Slant label="Boost" className="boost" disabled={hud.boost <= 0}
+        {!crash && <Slant label="Boost" className={`boost${hud.boosting ? ' engaged' : ''}`} disabled={hud.boost <= 0}
           aria-valuetext={`${Math.round(hud.boost * 100)}% boost remaining`} {...holdEvents(Control.Boost, actions.hold)}>
           <Zap /><span>Boost <Blocks filled={hud.boost * 8} count={8} /></span><Key>Shift</Key>
+        </Slant>}
+        {!crash && <Slant label="Brake" className={`brake${hud.braking ? ' engaged' : ''}`} {...holdEvents(Control.Brake, actions.hold)}>
+          <CircleStop /><span>Brake</span><Key>S</Key>
         </Slant>}
         {crash && hud.blasted && hud.left <= 6 && <Action label="Finish" className="compact finish" onClick={actions.finish}><Flag /><b>Finish</b></Action>}
         <Slant label="Retry" className="retry" onClick={actions.launch}><RotateCcw /><span>Retry</span><Key>R</Key></Slant>

@@ -1,12 +1,13 @@
 export const junctions = [
-  { name: 'Rush Hour', targets: [250000, 550000, 1000000] },
-  { name: 'Tanker Row', targets: [750000, 1250000, 1700000] },
-  { name: 'Midnight Mile', targets: [325000, 700000, 1250000] },
+  { name: 'Rush Hour', city: 'New York', country: 'USA', tip: 'Hit the taxi wave, or take the left ramp over it to catch the express buses.', targets: [250000, 550000, 1000000] },
+  { name: 'Tanker Row', city: 'Rotterdam', country: 'NL', tip: 'Cut left for Blast+ and the tankers, or jump the queue on the right for double damage.', targets: [750000, 1750000, 3000000] },
+  { name: 'Midnight Mile', city: 'Tokyo', country: 'JP', tip: 'Take the right ramp to the skyway, or stay low for the crossing beyond it.', targets: [325000, 700000, 1250000] },
+  { name: 'Market Rush', city: 'Bangkok', country: 'TH', tip: 'Catch the turning tuk-tuks or thread the market to reach the heavy traffic.', targets: [200000, 600000, 1100000] },
+  { name: 'Grand Tour', city: 'Paris', country: 'FR', tip: 'Choose a side of the gardens. Jump the outer ring to hit the inner convoy.', targets: [400000, 950000, 1500000] },
 ]
 
-export type Kind = 'gt' | 'rs' | 'pickup' | 'taxi' | 'sedan' | 'van' | 'bus' | 'tanker' | 'truck'
+export type Kind = 'gt' | 'rs' | 'pickup' | 'taxi' | 'sedan' | 'van' | 'bus' | 'tanker' | 'truck' | 'tuktuk' | 'deux'
 
-export const ramp = { x: 1.8, near: 19, far: 13, width: 3.45, rise: 1.28 }
 export const ramVan = { kind: 'van', name: 'Ram Van', color: 0x47526a, speed: 2, mass: 5 } as const
 
 export const garage = [
@@ -16,7 +17,7 @@ export const garage = [
   ramVan,
 ] as const
 
-export const vehicleCount = (best: number[]) => garage.length - Number(!junctions.some((j, i) => best[i] >= j.targets[2]))
+export const vehicleCount = (vanUnlocked: boolean) => vanUnlocked ? garage.length : garage.length - 1
 
 export const handling = {
   gt: { mass: 1.9, cap: 33, acceleration: 10.8, steer: .43, blast: 14.2 },

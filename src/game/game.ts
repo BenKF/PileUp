@@ -1,7 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
-import { garage, junctions } from './catalog'
+import { garage, handling, junctions } from './catalog'
 import { Control, type Hud } from './controls'
+import { arrival } from './courses'
 import { Effects } from './effects'
 import { Run, STEP, type RunEvent } from './run'
 import { Sound } from './sound'
@@ -35,6 +36,8 @@ export class Game {
   private playback = false
   private paused = false
   private scouting = false
+  private offset = 0
+  private previewZone = 0
   private shakeOn = true
   private accumulator = 0
   private flash = 0
@@ -65,11 +68,15 @@ export class Game {
   select(junction: number, car: number): void {
     const nextJunction = junctions[junction] ? junction : 0
     const nextCar = garage[car] ? car : 0
+    const preview = this.scouting && !this.run
     this.lobby()
     if (this.stage.junction !== nextJunction) {
+      this.offset = this.previewZone = 0
       this.stage.dispose()
       this.stage = new Stage(this.view.scene, nextJunction, nextCar)
     } else this.stage.selectCar(nextCar)
+    this.scouting = preview
+    this.posePreview()
     this.view.setTheme(nextJunction)
     this.camera(0, true)
   }
@@ -99,8 +106,8 @@ export class Game {
     this.tape = []
     this.result = undefined
     this.playback = false
+    this.run = new Run(this.stage, this.offset)
     this.camera(0, true)
-    this.run = new Run(this.stage)
   }
 
   finish(): void {
@@ -130,6 +137,7 @@ export class Game {
     this.tape = []
     this.playback = false
     this.result = undefined
+    this.posePreview()
     this.camera(0, true)
   }
 
@@ -137,7 +145,7 @@ export class Game {
     if (!this.result || this.playback || !this.tape.length) return
     this.resetRun()
     this.playback = true
-    this.run = new Run(this.stage)
+    this.run = new Run(this.stage, this.offset)
     this.camera(0, true)
   }
 
@@ -151,7 +159,32 @@ export class Game {
   }
 
   scout(): void {
-    if (!this.run) this.scouting = !this.scouting
+    if (this.run) return
+    this.scouting = !this.scouting
+    this.posePreview()
+    this.camera(0, true)
+  }
+
+  timing(step: number): void {
+    if (this.run || !this.scouting) return
+    this.offset = clamp(this.offset + Math.sign(step) * .25, 0, 8)
+    this.posePreview()
+  }
+
+  zone(step: number): void {
+    if (this.run || !this.scouting) return
+    const count = this.stage.course.bands.length
+    this.previewZone = THREE.MathUtils.euclideanModulo(this.previewZone + Math.sign(step), count)
+    this.posePreview()
+    this.camera(0, true)
+  }
+
+  private estimate(zone: number) {
+    return arrival(this.stage.course, this.stage.course.bands[zone], handling[garage[this.stage.car].kind])
+  }
+
+  private posePreview() {
+    this.stage.poseTraffic(this.offset + (this.scouting ? this.estimate(this.previewZone) : 0))
   }
 
   settings(sound: boolean, shake: boolean, performanceMode: boolean): void {
@@ -187,6 +220,7 @@ export class Game {
       this.flash = Math.max(this.flash, .78)
       this.sound.explosion()
     } else if (e.kind === 'charge') this.sound.charge()
+    else if (e.kind === 'pickup') this.sound.pickup()
   }
 
   private emit(dt: number) {
@@ -228,34 +262,39 @@ export class Game {
     if (!run) {
       fov = this.view.readyPose(at, this.desiredEye, this.desiredLook, this.stage.hero.kind)
       if (this.scouting) {
-        this.desiredEye.set(1, 32 + portrait * 3.0, 21 + portrait * .8)
-        this.desiredLook.set(0, 0, 4)
-        fov = 47 + Math.min(14, portrait * 7)
-        rate = 2.7
+        const z = lerp([5, 11, -8, 5, 0][this.stage.junction], this.stage.course.bands[this.previewZone].z, .40)
+        this.desiredEye.set(0, 73 + portrait * 16, z + 27)
+        this.desiredLook.set(0, 0, z)
+        fov = 57 + Math.min(9, portrait * 5)
       }
     } else if (run.phase === 'drive') {
       const speed = clamp(run.speed / 30, 0, 1)
       const lift = Math.max(0, at.y - this.stage.hero.model.height / 2)
       const van = this.stage.hero.kind === 'van'
-      fov = lerp(49, 58, speed) + Math.min(13, portrait * 8)
-      this.desiredEye.set(this.playback ? clamp(2.9 + at.x * .55, -4.7, 5.4) : clamp(at.x * .83, -5.9, 5.9),
-        (this.playback ? 7.4 : 3.38) + portrait * .40 + lift + (van ? .8 : 0),
-        at.z + (this.playback ? 9.7 : 7.8) + portrait * 1.35 + (van ? .65 : 0))
-      this.desiredLook.set(at.x, .85 + lift * .48 + (van ? .64 : 0), at.z - (this.playback ? 3.8 : 2.35))
-      rate = 7.0
+      const underpass = this.stage.deck && lift < 2.8 && at.z < 16 && at.z > -16
+      fov = lerp(53, 62, speed) + Math.min(11, portrait * 7)
+      this.desiredEye.set(at.x * .95 + (this.playback ? 2.15 : 0),
+        underpass ? 3.5 : (this.playback ? 7.1 : 4.7) + portrait * .40 + lift + (van ? 1 : 0),
+        at.z + (this.playback ? 8.1 : lerp(8.65, 6.65, speed)) + portrait * 1.30 + (van ? 1.05 : 0))
+      this.desiredLook.set(at.x, 1.02 + lift * .59 + (van ? .64 : 0), at.z - 4)
+      rate = 10
     } else {
-      const z = lerp(clamp(run.focus.z, -13, 23), clamp(at.z, -14, 20), .18)
-      const x = lerp(clamp(run.focus.x, -14, 14), clamp(at.x, -10, 10), .16)
-      const widen = run.blasted ? 3.8 : 0
-      this.desiredEye.set(clamp(x * .40 + (this.playback ? 4.6 : -2.7), -5.3, 5.4),
-        (this.playback ? 14.8 : 11.55) + widen + portrait * 1.25, z + 11.8 + widen * .60 + portrait * 1.8)
-      this.desiredLook.set(x * .70, 1.12, z - 1.25)
+      const anchor = run.blasted ? run.impact : at
+      const z = lerp(clamp(run.focus.z, anchor.z - 23, anchor.z + 17), anchor.z, run.blasted ? .33 : .48)
+      const x = lerp(clamp(run.focus.x, anchor.x - 17, anchor.x + 17), anchor.x, run.blasted ? .36 : .48)
+      const surface = run.impactSurface, bounds = this.stage.course.half - 1.25
+      const widen = run.blasted ? 5 + Math.min(7, run.impact.distanceTo(run.focus) * .23) : 0
+      this.desiredEye.set(clamp(x * .79 + (this.playback ? 4.2 : -2.2), -bounds, bounds),
+        surface + (this.playback ? 16 : 13.5) + widen + portrait * 1.45, z + 12 + widen * .60 + portrait * 1.7)
+      if (this.stage.deck && surface === 0 && z < -8) this.desiredEye.z = Math.min(-8, this.desiredEye.z)
+      this.desiredLook.set(x, 1.18 + surface, z - 1.25)
       fov = 53 + Math.min(15, portrait * 7)
       rate = 3.9
     }
     const t = snap ? 1 : 1 - Math.exp(-rate * dt)
     this.eye.lerp(this.desiredEye, t)
     this.look.lerp(this.desiredLook, t)
+    this.view.followSun(!run && !this.scouting ? at : this.look)
     this.lens = snap ? fov : damp(this.lens, fov, rate, dt)
     camera.position.copy(this.eye)
     if (this.shakeOn && this.shake > .002) {
@@ -267,6 +306,16 @@ export class Game {
     camera.fov = this.lens
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
+    if (this.stage.deck) {
+      const deckY = 5.4, deckHalf = this.stage.course.bands[0].half
+      const line = (deckY - this.look.y) / (camera.position.y - this.look.y)
+      const occluded = run && at.y < deckY && (
+        (line > 0 && line < 1 && Math.abs(lerp(this.look.z, camera.position.z, line)) < deckHalf + .7) ||
+        (camera.position.y > deckY - .94 && camera.position.y < deckY + .27 && Math.abs(camera.position.z) < deckHalf + .33)
+      )
+      this.stage.deck.visible = !occluded
+      run?.deckTraffic(!occluded)
+    }
   }
 
   update(dt: number): void {
@@ -296,10 +345,11 @@ export class Game {
       }
     }
     if (moving || !run) this.emit(dt)
+    this.stage.prizes.update(this.clock, run?.collected, this.scouting, run?.phase === 'crash')
     this.effects.update(dt)
     const aspectChanged = this.aspect !== this.view.camera.aspect
     this.aspect = this.view.camera.aspect
-    if (!this.result || this.playback) this.camera(dt, aspectChanged && !run && !this.scouting)
+    if (!this.result || this.playback) this.camera(dt, aspectChanged && !run)
 
     const finished = moving && (run.finished || (this.playback && run.tick === this.tape.length))
     if (finished) {
@@ -322,6 +372,22 @@ export class Game {
   snapshot(): Hud {
     if (this.result && !this.playback) return { ...this.result, popups: [...this.result.popups] }
     const run = this.run
+    const { x: heroX, z: heroZ } = this.stage.hero.model.root.position
+    const bands = this.stage.course.bands
+    const roundabout = this.stage.junction === 4
+    const distance = roundabout ? Math.hypot(heroX, heroZ) : heroZ
+    const next = roundabout ? bands.reduce((zone, band, i) => distance <= band.half ? i : zone, 0)
+      : bands.findIndex(b => heroZ >= b.z - b.half)
+    const zone = run ? (next < 0 ? bands.length - 1 : next) : this.previewZone
+    const radar: Hud['radar'] = []
+    if (run?.phase === 'drive') for (const ride of this.stage.rides) {
+      if (ride === this.stage.hero) continue
+      const { root, length, width, height } = ride.model
+      const { x, y, z } = root.position
+      if (Math.abs(x) > 33 || z - heroZ < -63 || z - heroZ > 7) continue
+      const angle = ride.trip ? Math.atan2(-ride.velocity.x, -ride.velocity.z) : root.rotation.y
+      radar.push({ x, z, angle, length, width, heavy: length > 7.5, elevated: y - height / 2 > 4.4 })
+    }
     let player: Hud['player'] = null
     if (run?.phase === 'crash' && !run.blasted) {
       const hero = this.stage.hero.model
@@ -344,6 +410,18 @@ export class Game {
       }
       popups.push({ id: item.id, x, y, text: item.text, life: item.life })
     }
+    let aim: Hud['aim'] = null
+    if (this.scouting && !run) {
+      const band = bands[zone]
+      const portTurn = this.stage.junction === 1 && zone === 0
+      const cx = portTurn ? -10 : 0
+      const w = portTurn ? 6.8 : roundabout ? band.half : Math.min(12, this.stage.course.half + .8)
+      const y = band.deck ?? 0, camera = this.view.camera
+      const point = this.point.set(cx - w, y, band.z - band.half - .5).project(camera)
+      const left = (point.x + 1) * 50, top = (1 - point.y) * 50
+      point.set(cx + w, y, band.z + band.half + .5).project(camera)
+      aim = { left, top, width: (1 + point.x) * 50 - left, height: (1 - point.y) * 50 - top }
+    }
     return {
       phase: run?.phase ?? 'ready', paused: this.paused, replay: this.playback, scouting: this.scouting,
       junction: this.stage.junction, car: this.stage.car,
@@ -351,6 +429,10 @@ export class Game {
       bonus: run?.bonus ?? 0, vehicles: run?.vehicles ?? 0, explosions: run?.explosions ?? 0, chain: run?.chain ?? 0,
       bestChain: run?.bestChain ?? 0, multiplier: run?.multiplier ?? 1, speed: Math.round((run?.speed ?? 0) * 3.6),
       boost: run?.boost ?? 1, charge: run?.charge ?? 0, blasted: run?.blasted ?? false,
+      braking: run?.braking ?? false, boosting: run?.boosting ?? false, pickups: run?.collected.size ?? 0,
+      bigBlast: run?.bigBlast ?? false, doubleActive: run?.doubleActive ?? false, jumps: run?.jumps ?? 0,
+      zone, offset: run?.offset ?? this.offset, arrival: this.estimate(zone), meters: Math.max(0, Math.ceil(distance - bands[zone].z - bands[zone].half)),
+      heroX, heroZ, collected: run ? Array.from(run.collected) : [], radar, aim,
       left: run?.left ?? 12, message: run?.message ?? '', flash: this.flash, player, popups,
     }
   }

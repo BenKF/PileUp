@@ -1,4 +1,4 @@
-export enum Control { Left = 1, Right = 2, Boost = 4, Blast = 8 }
+export enum Control { Left = 1, Right = 2, Boost = 4, Blast = 8, Brake = 16 }
 
 export type Phase = 'ready' | 'drive' | 'crash' | 'results'
 
@@ -20,6 +20,21 @@ export interface Hud {
   multiplier: number
   speed: number
   boost: number
+  braking: boolean
+  boosting: boolean
+  pickups: number
+  bigBlast: boolean
+  doubleActive: boolean
+  jumps: number
+  zone: number
+  offset: number
+  arrival: number
+  meters: number
+  heroX: number
+  heroZ: number
+  collected: number[]
+  radar: { x: number; z: number; angle: number; length: number; width: number; heavy: boolean; elevated: boolean }[]
+  aim: { left: number; top: number; width: number; height: number } | null
   charge: number
   blasted: boolean
   left: number

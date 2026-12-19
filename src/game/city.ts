@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { Boxes, contact, letters, rng, shadowStyle } from './art'
-import { blocks, skyline, type Neighborhood } from './buildings'
-import { ramp } from './catalog'
+import { blocks, midground, skyline, type Neighborhood } from './buildings'
+import { courses, pavements, type Ramp } from './courses'
+import { flyover, newYork, paris, port, temple, tokyoTower } from './landmarks'
 import { streets } from './streets'
 import { Voxels } from './voxels'
 
@@ -124,6 +125,14 @@ function tree(s: Neighborhood, x: number, z: number, scale: number) {
   p(-.18, 1.67, -.025, .17, 1.74, .20, 0x9a7048)
   p(.35, 2.44, 0, .67, .20, .19, 0x81603d)
   p(.57, 2.71, 0, .23, .65, .23, 0x81603d)
+  if (s.theme === 4) {
+    p(0, 3.26, 0, 2.58, 1.68, 2.31, 0x749946)
+    p(-.22, 3.88, .12, 2.21, .89, 2.04, 0x9cb960)
+    p(.15, 4.38, -.06, 1.62, .45, 1.70, 0xa7bc63)
+    p(.92, 3.43, .91, .77, 1.11, .65, 0x96ad53)
+    prop(s, 'tree', x, curb, z, b, 3800, false, 0, [.33 * scale, 2.78 * scale, .33 * scale])
+    return
+  }
   const clumps = [
     [-.64, 3.01, .17, 1.55, 1.06, 1.58, 0x427d3f],
     [.65, 3.08, -.17, 1.60, 1.36, 1.52, 0x559643],
@@ -238,13 +247,13 @@ function forecourt(s: Neighborhood, x: number, z: number, collapsible = false) {
   }
 }
 
-function stuntRamp(s: Neighborhood) {
+function stuntRamp(s: Neighborhood, ramp: Ramp) {
   const { x, near, far, width, rise } = ramp
   const strip = (near - far) / 24
   for (let i = 0; i < 24; i++) {
     const height = (i + 1) * rise / 24, z = near - (i + .5) * strip
     s.solid.box(x, height / 2, z, width, height, strip, i % 2 ? 0x373f50 : 0x424b60)
-      .box(x, height + .013, z + .064, width - .38, .026, .061, 0x5f6d82)
+      .box(x, height + .013, z + strip * .23, width - .38, .026, .061, 0x5f6d82)
     for (const side of [-1, 1]) {
       s.solid.box(x + side * (width / 2 - .104), height + .013, z, .204, .034, strip, i % 4 < 2 ? 0xffc42d : 0x1a1d29)
       s.glow.box(x + side * (width / 2 - .24), height + .024, z, .043, .030, strip * .95, 0x51e2ff)
@@ -253,72 +262,188 @@ function stuntRamp(s: Neighborhood) {
       const stride = start + 4 - i
       if (stride < 0 || stride > 4) continue
       for (const side of stride === 0 ? [0] : [-1, 1]) {
-        s.glow.box(x + side * stride * .169, height + .037, z, .41, .022, strip * .92, 0xffd566)
+        s.glow.box(x + side * stride * .169, height + .037, z, .41, .022, strip * .92, s.theme === 2 ? 0xffd566 : 0xffc540)
       }
     }
   }
 }
 
+function palm(s: Neighborhood, x: number, z: number, scale: number) {
+  const b = new Boxes()
+  const p = (u: number, y: number, v: number, w: number, h: number, d: number, c: number) =>
+    b.box(u * scale, y * scale, v * scale, w * scale, h * scale, d * scale, c)
+  for (let i = 0; i < 13; i++) p(i * .028, .23 + i * .39, 0, .36 - i * .010, .42, .34 - i * .010, i % 2 ? 0x9b7245 : 0xb58b4f)
+  for (let arm = 0; arm < 8; arm++) {
+    const a = Math.PI * arm / 4
+    for (let i = 0; i < 7; i++) {
+      const r = i * .34
+      p(.32 + Math.cos(a) * r, 5.28 + Math.sin(i / 6 * Math.PI) * .59 - (i / 6) ** 2 * .54, Math.sin(a) * r,
+        .68 - i * .054, .29, .66 - i * .054, (i + arm) % 3 === 0 ? 0x78aa48 : arm % 2 ? 0x4d9650 : 0x398c50)
+    }
+  }
+  p(.33, 5.16, 0, .72, .47, .66, 0x778947)
+  prop(s, 'tree', x, curb, z, b, 2800, false, 0, [.36 * scale, 5.3 * scale, .36 * scale])
+}
+
+function stall(s: Neighborhood, x: number, z: number, w: number, d: number, color: number, street = false) {
+  const b = new Boxes()
+  const baseline = street ? .014 : curb
+  b.box(0, .49, 0, w * .85, .96, d * .74, 0x9c6444)
+    .box(0, 1.02, 0, w * .94, .17, d * .83, 0xe0ae6a)
+  for (const side of [-1, 1]) for (const end of [-1, 1]) {
+    b.box(side * w * .437, 1.33, end * d * .36, .13, 2.66, .15, 0xad7752)
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = (i - 4) * w / 9
+    b.box(a, 2.64, 0, w / 9, .16, d, i % 2 ? 0xffe2a0 : color)
+      .box(a, 2.51, d * .48, w / 9, .21, .16, i % 2 ? 0xffe2a0 : color)
+    if (i > 0 && i < 8) {
+      b.box(a, 1.17, d * .23 * (i % 2 ? 1 : -1), w / 11, .22, d * .22, 0x754935)
+      for (let j = -1; j < 2; j++) b.box(a + j * w / 41, 1.31 + (j % 2 ? .021 : .05),
+        d * .23 * (i % 2 ? 1 : -1), w / 49, .14, .155, [0xfb8a37, 0xaacc4a, 0xf8d752, 0xd5614e][(i + j + 4) % 4])
+    }
+  }
+  prop(s, 'market stall', x, baseline, z, b, 3700)
+}
+
+function lanterns(s: Neighborhood, x: number, z: number, spacing: number, n: number) {
+  const b = s.solid
+  b.box(x, 5.66, z + spacing * (n - 1) / 2, .053, .045, spacing * (n - 1) + .6, 0x3a3749)
+  for (let i = 0; i < n; i++) {
+    const p = z + i * spacing, y = 5.38 - (i % 2) * .09
+    b.box(x, y, p, .40, .43, .441, 0xb84451).box(x, y + .273, p, .27, .12, .30, 0xe99f60)
+    s.glow.box(x, y, p + .225, .26, .36, .014, 0xff8459)
+  }
+}
+
+function vending(s: Neighborhood, x: number, z: number, color: number) {
+  const b = new Boxes()
+  b.box(0, .94, 0, .95, 1.88, .73, color).box(0, 1.18, .38, .76, 1.10, .13, 0x253655)
+  for (let y = 0; y < 3; y++) for (let i = -2; i <= 2; i++) {
+    b.box(i * .13, .99 + y * .22, .461, .087, .16, .036, [0xc1edf7, 0x9ddece, 0xff8f77, 0xf6d15a][(i + y + 4) % 4])
+  }
+  b.box(0, .48, .414, .53, .20, .02, 0x242b41)
+  const glow = new Boxes().box(x, curb + 1.77, z + .457, .60, .13, .058, 0xdbfaff)
+  prop(s, 'vending machine', x, curb, z, b, 1500, false, 0, undefined, glow)
+}
+
+function fuelTank(s: Neighborhood, x: number, z: number) {
+  const b = new Boxes()
+  b.box(0, .15, 0, 1.9, .30, 1.65, 0x61636d)
+    .box(0, .88, 0, 1.55, 1.19, 1.38, 0xe69541).box(0, 1.52, 0, 1.23, .25, 1.29, 0xf4b250)
+    .box(0, .85, 0, 1.59, .24, 1.43, 0xffcc69).box(.36, 1.72, 0, .40, .18, .39, 0x677075)
+    .box(0, .96, .721, .60, .46, .075, 0xcc4634)
+  prop(s, 'fuel tank', x, x > courses[1].half ? curb : .04, z, b, 8600, true)
+}
+
 export function buildCity(group: THREE.Group, index: number): Target[] {
-  const theme = ((index % 3) + 3) % 3
+  const theme = (index + courses.length) % courses.length
+  const course = courses[theme]
   const s: Neighborhood = { group, solid: new Boxes(), glow: new Boxes(), targets: [], rand: rng(28259 + theme * 4597), theme }
   streets(group, theme)
   blocks(s)
-  skyline(s)
+  midground(s)
+  if (theme === 0 || theme === 2) skyline(s)
   const shade = shadowStyle()
+  const rects = pavements(theme)
+  const onWalkway = (x: number, z: number, clearance = .7) => rects.some(r =>
+    x > r.x0 + clearance && x < r.x1 - clearance && z > r.z0 + clearance && z < r.z1 - clearance)
   for (const side of [-1, 1]) {
-    for (const z of [-53, -35, -23, -13, 14, 23, 34, 45]) {
-      const x = side * (9.4 + s.rand() * .7)
-      if (!(side < 0 && z === 14) && !(side > 0 && z === 23)) {
-        tree(s, x, z + s.rand(), .74 + s.rand() * .25)
+    const x = side * (course.half + 1.65)
+    for (let z = course.startZ - 14 + side * 2; z > -61; z -= theme === 4 ? 12.8 : 14.9) {
+      if (theme === 2 && Math.abs(z) < 8.2) continue
+      if (theme === 1 && Math.abs(z - 18.5) < 6.0 && side > 0) continue
+      if (!onWalkway(x, z, 1.22)) continue
+      if (theme === 3) palm(s, x + side * .35, z, .95 + s.rand() * .26)
+      else if (theme !== 1 && (theme !== 2 || Math.floor(z) % 3 === 0)) {
+        tree(s, x, z, (theme === 4 ? .99 : .76) + s.rand() * .18)
         group.add(contact(shade, x, .237, z, 3.73, 3.1))
       }
-      if (z % 2 !== 0 && z !== -13) bushes(s.solid, x, curb, z + 2.5, .84)
-    }
-    for (const z of [-32, -19, 12, 30, 44]) lamp(s, side * 7.97, z, -side)
-    hydrant(s, side * 8.0, 16.8)
-    hydrant(s, side * 10.1, -11.7)
-    mailbox(s, side * 9.0, 20.3)
-    bin(s, side * 10.59, 25.6, side < 0 ? 0x38716a : 0x4b6685)
-    bin(s, side * 10.61, -21.1)
-    wall(s, side * 10.08, side > 0 ? 27.1 : 19.3)
-    for (const n of [14.5, 27.8, 41.3]) {
-      tree(s, side * n, -9.75, .80 + s.rand() * .13)
-      group.add(contact(shade, side * n, .237, -9.75, 3.5, 3.17))
+      if (onWalkway(x, z + 4.0)) lamp(s, side * (course.half + .84), z + 4, -side)
+      if (theme === 4 && onWalkway(x, z - 4.4)) bushes(s.solid, x + side * .66, curb, z - 4.4, .76)
+      if (theme === 2 && onWalkway(x, z - 3.4)) vending(s, x + side * 1.04, z - 3.4, side > 0 ? 0xc23f6c : 0x286b9a)
+      if (theme === 0 && onWalkway(x, z - 4.0) && Math.floor(z) % 3 !== 0) hydrant(s, x - side * .65, z - 4)
+      if (theme !== 1 && onWalkway(x, z + 6.5)) {
+        if (theme === 0 && z > course.startZ - 24) mailbox(s, x, z + 6.5)
+        else bin(s, x, z + 6.5, theme === 2 ? 0x4b5c86 : 0x3c7466)
+      }
     }
   }
-  signal(s, -7.94, 7.91, 1, false, true)
-  signal(s, 7.94, -7.91, -1, false, false)
-  signal(s, 7.84, 7.93, 1, true, false)
-  signal(s, -7.84, -7.93, -1, true, true)
-  for (const z of [23.9, 24.9, 25.85]) cone(s, 6.50 - (z - 24) * .25, z)
-  for (const z of [11.1, 12.12, 13.4]) cone(s, -6.69 + (z - 12) * .20, z)
-  barrier(s, 6.30, 27.17, -.68)
-  barrier(s, -6.70, 14.22, .89)
-  tree(s, 8.65, 27.3, .94)
-  tree(s, -8.8, 17.1, .95)
-  group.add(contact(shade, 8.65, .237, 27.3, 3.7, 3.1), contact(shade, -8.8, .237, 17.1, 3.7, 3.1))
-  if (theme !== 1) forecourt(s, 31.1, 16.7)
+  for (const ramp of course.ramps) stuntRamp(s, ramp)
+  if (theme !== 4) for (const b of course.bands) {
+    if (b.deck) continue
+    const x = (b.side === 'right' ? -1 : 1) * (course.half + .7)
+    const z = b.z + b.half + 2.33
+    if (onWalkway(x, z, .43)) signal(s, x, z, -Math.sign(x), false, true)
+    const far = b.z - b.half - 2.32
+    if (onWalkway(-x, far, .43)) signal(s, -x, far, Math.sign(x), false, false)
+    if (theme !== 1) {
+      const coneX = -Math.sign(x) * (course.half - .64)
+      for (let i = 0; i < 3; i++) cone(s, coneX, z + 2.8 + i * .99)
+      if (onWalkway(-x * 1.25, z + 3.5, 1.42)) wall(s, -x * 1.25, z + 3.5)
+    }
+  }
+  if (theme === 0) newYork(s)
   if (theme === 1) {
-    forecourt(s, 17.6, 17, true)
-    forecourt(s, -47.6, 17.4)
-    pump(s, -9.61, -12.71, 0xee7630)
-    barrel(s, 8.48, 15.29, 0xe36d3a, true)
-    for (const [x, z] of [[-8.8, 9.55], [-9.55, 9.69], [-9.08, 10.39]]) barrel(s, x, z, 0xf28137, true)
+    port(s)
+    forecourt(s, 21.2, 18.5, true)
+    fuelTank(s, 15.2, 12)
+    fuelTank(s, -12, 13)
+    for (const [x, z] of [[-13.6, 13.5], [-12.7, 14.55], [15.2, 14.0], [17.8, 14.6]]) barrel(s, x, z, 0xf28137, true)
+    for (const side of [-1, 1]) for (const z of [95.5, 97.2]) cone(s, side * 2.50, z)
   }
   if (theme === 2) {
-    stuntRamp(s)
-    pump(s, 9.28, 10.30, 0xe86b65)
-    barrel(s, 10.15, 10.48, 0x966aca, true)
-    pump(s, -9.58, -10.38, 0xd966a7)
-    barrel(s, -10.47, -10.24, 0xdd8064, true)
+    flyover(s)
+    tokyoTower(s)
+    for (const side of [-1, 1]) {
+      for (const z of [145, 98, 52, -12]) if (onWalkway(side * 14.2, z, 1)) lanterns(s, side * 14.2, z, 1.63, 7)
+      barrel(s, side * 12.35, -11, side > 0 ? 0xb561b4 : 0xe17e57, true)
+    }
+  }
+  if (theme === 3) {
+    temple(s, 23.5, course.startZ - 38, 1.04)
+    temple(s, -59, -44, 1.04)
+    for (const z of [course.startZ - 13, course.startZ - 23, 98, 67, 37]) {
+      const x = z % 2 === 0 ? -10.3 : 10.3
+      if (onWalkway(x, z, 1.42)) stall(s, x, z, 2.32, 2.74, z % 2 ? 0x2a9d85 : 0xdc6556)
+    }
+    for (const [x, z] of [[-10.04, 22.4], [10.04, 15.6], [-10.04, -.5], [10.04, 34.1]]) {
+      if (onWalkway(x, z, 1.14)) stall(s, x, z, 1.94, 2.15, x > 0 ? 0xde7660 : 0x43b397)
+    }
+    for (const [x, z] of [[-5.5, 114], [5.5, 78]]) {
+      for (const [i, dz] of [-3.65, 0, 3.65].entries()) {
+        stall(s, x, z + dz, 6, 3.48, i % 2 ? 0x299476 : 0xde7155, true)
+      }
+      barrier(s, x, z + 6.07, x < 0 ? .24 : -.24)
+    }
+    for (const z of [144, 132, 101]) {
+      for (const side of [-1, 1]) {
+        s.solid.box(side * 10.71, 3.38, z, .11, 6.40, .14, 0x6a6060)
+          .box(side * 10.71, 6.40, z - 6.0, .034, .043, 12.0, 0x615967)
+      }
+      for (let i = -11; i <= 11; i++) {
+        const x = i * .94, y = 5.42 + i * i * .0064
+        s.solid.box(x, y + .29, z, .95, .045, .04, 0x625064)
+          .box(x, y + .12, z, .57, .31, .10, [0xf19a44, 0xf36d6a, 0x50b9ac, 0xffd75f, 0x805baa][(i + 15) % 5])
+          .box(x, y - .071, z, .35, .076, .09, 0xffca81)
+      }
+    }
+  }
+  if (theme === 4) {
+    paris(s)
+    for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      for (const x of [28, 37]) tree(s, side * x, end * 19, .82)
+      const x = side * 34, z = end * 23
+      const kiosk = new Boxes().box(0, .93, 0, 2.25, 1.85, 1.55, 0xd9b78f)
+        .box(0, 1.20, .79, 1.61, .78, .09, 0x38546b)
+        .box(0, 1.98, 0, 2.62, .37, 1.94, 0xa74643)
+      letters(kiosk, 'CAFE', 0, 2.02, 1.0, .055, 0xffdfb2)
+      prop(s, 'cafe kiosk', x, 0, z, kiosk, 1800)
+    }
   }
   group.add(s.solid.mesh())
-  if (theme === 2) {
-    const glow = s.glow.mesh()
-    glow.material.dispose()
-    const accents = new THREE.Mesh(glow.geometry, new THREE.MeshBasicMaterial({ vertexColors: true }))
-    group.add(accents)
-  }
+  const glow = s.glow.mesh()
+  glow.material.dispose()
+  group.add(new THREE.Mesh(glow.geometry, new THREE.MeshBasicMaterial({ vertexColors: true })))
   return s.targets
 }

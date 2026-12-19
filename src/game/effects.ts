@@ -89,8 +89,8 @@ export class Effects {
       }
       for (let i = 0; i < 3; i++) this.smoke(at, false)
     } else if (event.kind === 'explosion') {
-      const { at, power } = event
-      this.wave.position.set(at.x, .035, at.z)
+      const { at, power, surface } = event
+      this.wave.position.set(at.x, surface + .035, at.z)
       this.waveRadius = power
       this.waveLength = .72
       this.waveAge = 0
@@ -98,7 +98,7 @@ export class Effects {
       this.light.position.y += 2
       this.light.intensity = power * 7
       if (this.scorchMarks.length >= 16) this.scorchMarks.shift()?.removeFromParent()
-      const mark = contact(this.scorch, at.x, .034 + this.scorchMarks.length * .00003, at.z, power * .84, power * .84)
+      const mark = contact(this.scorch, at.x, surface + .034 + this.scorchMarks.length * .00003, at.z, power * .84, power * .84)
       this.scorchMarks.push(mark)
       this.root.add(mark)
       for (let i = 0; i < 140; i++) {

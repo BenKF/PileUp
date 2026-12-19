@@ -6,7 +6,10 @@ const themes = [
   { sun: 0xffe8c8, sky: 0x45a7ef, warm: 0xfff2dc, horizon: 0xbcecff, fog: 0xaad3e9, hemiSky: 0xc9e6ff, hemiGround: 0x8290ab, sunPower: 2.85, fill: 1.93 },
   { sun: 0xffb872, sky: 0x7287be, warm: 0xffcc91, horizon: 0xffd1a2, fog: 0xe3bfaa, hemiSky: 0xffdcae, hemiGround: 0x7b738d, sunPower: 2.75, fill: 1.80 },
   { sun: 0xb4c7ff, sky: 0x172650, warm: 0x71628c, horizon: 0x586b9b, fog: 0x556589, hemiSky: 0xb697e4, hemiGround: 0x565788, sunPower: 1.86, fill: 1.70 },
+  { sun: 0xffe3af, sky: 0x39c2e6, warm: 0xffe6ac, horizon: 0xb9f4ec, fog: 0x9cdad4, hemiSky: 0xb6f1ef, hemiGround: 0x91a68e, sunPower: 2.72, fill: 1.92 },
+  { sun: 0xffe0ad, sky: 0x72b6e8, warm: 0xffdea3, horizon: 0xe0eaf2, fog: 0xc7d7db, hemiSky: 0xe3edff, hemiGround: 0x9b9ab0, sunPower: 2.6, fill: 1.94 },
 ]
+const sunOffset = new THREE.Vector3(-25, 44, 25)
 
 const skyVertex = `
 varying vec3 direction;
@@ -51,11 +54,11 @@ function cloudField() {
 
 export class View {
   readonly scene = new THREE.Scene()
-  readonly camera = new THREE.PerspectiveCamera(44, 1, .08, 240)
+  readonly camera = new THREE.PerspectiveCamera(44, 1, .08, 440)
   readonly renderer: THREE.WebGLRenderer
   private readonly sun = new THREE.DirectionalLight()
   private readonly fill = new THREE.HemisphereLight()
-  private readonly sky = new THREE.Mesh(new THREE.SphereGeometry(180, 24, 12), new THREE.ShaderMaterial({
+  private readonly sky = new THREE.Mesh(new THREE.SphereGeometry(385, 24, 12), new THREE.ShaderMaterial({
     uniforms: { high: { value: new THREE.Color() }, low: { value: new THREE.Color() }, sunset: { value: new THREE.Color() } },
     vertexShader: skyVertex, fragmentShader: skyFragment, side: THREE.BackSide, depthWrite: false, toneMapped: false,
   }))
@@ -73,12 +76,11 @@ export class View {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.shadowMap.autoUpdate = true
-    this.sun.target.position.set(0, 0, 10)
-    this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-25, 44, 25))
+    this.followSun(new THREE.Vector3(0, 0, 10))
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
-    this.sun.shadow.camera.left = this.sun.shadow.camera.bottom = -35
-    this.sun.shadow.camera.right = this.sun.shadow.camera.top = 35
+    this.sun.shadow.camera.left = this.sun.shadow.camera.bottom = -41
+    this.sun.shadow.camera.right = this.sun.shadow.camera.top = 41
     this.sun.shadow.camera.near = 2
     this.sun.shadow.camera.far = 125
     this.sun.shadow.normalBias = .027
@@ -97,11 +99,16 @@ export class View {
     this.fill.color.setHex(t.hemiSky)
     this.fill.groundColor.setHex(t.hemiGround)
     this.fill.intensity = t.fill
-    this.scene.fog = new THREE.Fog(t.fog, index === 2 ? 20 : 32, index === 2 ? 123 : index === 0 ? 177 : 151)
+    this.scene.fog = new THREE.Fog(t.fog, index === 2 ? 24 : 40, index === 2 ? 332 : 390)
     this.sky.material.uniforms.high.value.setHex(t.sky)
     this.sky.material.uniforms.low.value.setHex(t.horizon)
     this.sky.material.uniforms.sunset.value.setHex(t.warm)
     this.clouds.material.color.setHex(index === 2 ? 0x8892bb : index === 1 ? 0xffdcad : 0xffffff)
+  }
+
+  followSun(at: THREE.Vector3): void {
+    this.sun.target.position.copy(at)
+    this.sun.position.copy(at).add(sunOffset)
   }
 
   setPerformance(on: boolean): void {
@@ -134,6 +141,7 @@ export class View {
 
   render(): void {
     this.sky.position.copy(this.camera.position)
+    this.clouds.position.z = this.camera.position.z
     this.renderer.render(this.scene, this.camera)
   }
 
